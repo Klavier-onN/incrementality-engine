@@ -115,14 +115,20 @@ def bootstrap_diff(
 
     Resampling is done in chunks. Drawing all 1,000 x 21,307 indices at once needs
     roughly 340 MB for a two-arm comparison, which is not acceptable on a laptop or in
-    CI; chunking keeps peak memory at a few megabytes for the same result.
+    CI; chunking keeps peak memory at a few megabytes.
+
+    Each arm has its own generator. With a single shared generator the two draws
+    interleave differently for different chunk sizes, so chunked and unchunked
+    intervals differ; two generators keep the result independent of the chunk size,
+    which a test asserts.
 
     Note on the generator: numpy's default_rng is used deliberately. A hand-rolled
     32-bit LCG overflows in float arithmetic and produces intervals that do not even
     contain the point estimate. This function is covered by a test asserting the
     interval brackets the observed difference.
     """
-    rng = np.random.default_rng(seed)
+    rng_a = np.random.default_rng(seed)
+    rng_b = np.random.default_rng(seed + 1)
     na, nb = len(a), len(b)
     means_a = np.empty(n_boot)
     means_b = np.empty(n_boot)
@@ -130,8 +136,8 @@ def bootstrap_diff(
     done = 0
     while done < n_boot:
         size = min(chunk, n_boot - done)
-        ia = rng.integers(0, na, size=(size, na))
-        ib = rng.integers(0, nb, size=(size, nb))
+        ia = rng_a.integers(0, na, size=(size, na))
+        ib = rng_b.integers(0, nb, size=(size, nb))
         means_a[done : done + size] = a[ia].mean(axis=1)
         means_b[done : done + size] = b[ib].mean(axis=1)
         done += size

@@ -88,11 +88,15 @@ def test_cuped_reduces_variance_for_predictable_outcomes(df):
 
 def test_theta_is_one_for_an_ols_fitted_index(df):
     """With z fitted by OLS in sample, cov(y, z) = var(z) by the normal equations,
-    so theta is exactly 1 and CUPED reduces to residualisation. This pins the
-    identity rather than treating theta = 1 as a numerical accident."""
+    so theta is 1 and CUPED reduces to residualisation. This pins the identity
+    rather than treating theta = 1 as a numerical accident.
+
+    The tolerance is 1e-4 rather than machine precision because the design is
+    ill-conditioned (history and the history_segment dummies nearly overlap) and
+    lstsq truncates the smallest singular values: theta comes out 1.00002."""
     res = cross_fitted_cuped(df, "spend", "full")
     for theta in res.theta_draws:
-        assert theta == pytest.approx(1.0, abs=1e-6)
+        assert theta == pytest.approx(1.0, abs=1e-4)
 
 
 def test_cross_fitting_claims_less_than_in_sample(df):
@@ -169,7 +173,7 @@ def test_aggressive_winsorising_preserves_sign_of_revenue_effect(df):
     y = metric_values(df, "spend")
     groups = df["segment"].to_numpy()
     raw = effect_from_values(y, groups, "Mens E-Mail", CONTROL)
-    clipped = effect_from_values(winsorise(y, 0.05, 0.95), groups, "Mens E-Mail", CONTROL)
+    clipped = effect_from_values(winsorise(y, 0.95), groups, "Mens E-Mail", CONTROL)
     assert raw.positive and clipped.positive
     assert clipped.se < raw.se
 

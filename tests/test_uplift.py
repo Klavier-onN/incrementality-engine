@@ -35,7 +35,7 @@ def synthetic_frame(n: int = 3000, seed: int = 0) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     history = rng.gamma(2.0, 50.0, n)
     segment = rng.choice(["Mens E-Mail", "No E-Mail"], n)
-    t = (segment == "Mens E-Mail").to_numpy()
+    t = (segment == "Mens E-Mail").astype(float)
     top = history > np.quantile(history, 0.8)
     p = np.clip(0.04 + 0.2 * t * top, 0.001, 0.999)
     converted = (rng.random(n) < p).astype(int)

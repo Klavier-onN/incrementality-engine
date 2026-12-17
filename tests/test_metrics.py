@@ -150,14 +150,16 @@ def test_holm_rejects_nothing_when_all_p_large():
 def test_holm_is_stricter_than_raw():
     out = holm_adjust([0.04, 0.045, 0.049])
     assert any(o["significant_raw"] for o in out)
-    assert not all(o["significant_raw"][i] == o["significant_holm"] for i, o in enumerate(out))
+    assert not all(o["significant_raw"] == o["significant_holm"] for o in out)
 
 
-def test_holm_thresholds_decrease():
+def test_holm_thresholds_increase_with_rank():
+    """Holm is step-down: the threshold alpha / (m - rank + 1) gets *less* strict
+    as the rank grows (0.0125, 0.0167, 0.025, 0.05), unlike Bonferroni's constant."""
     out = holm_adjust([0.001, 0.01, 0.02, 0.03])
     ordered = sorted(out, key=lambda o: o["rank"])
     thresholds = [o["threshold"] for o in ordered]
-    assert thresholds == sorted(thresholds, reverse=True)
+    assert thresholds == sorted(thresholds)
 
 
 def test_holm_stops_after_first_failure():
