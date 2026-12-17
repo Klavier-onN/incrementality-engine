@@ -96,7 +96,9 @@ def test_breakeven_dwarfs_observed_uplift(analysis):
 def test_targeting_curve_is_monotone_in_customers(analysis):
     counts = [c["cum_n"] for c in analysis.targeting]
     assert counts == sorted(counts)
-    assert counts[-1] == 64_000
+    # The curve is the Mens vs control contrast, so it ends at 42,613: the Womens
+    # arm is a second treatment, not part of the addressable population.
+    assert counts[-1] == 42_613
 
 
 def test_targeting_curve_is_monotone_in_uplift(analysis):

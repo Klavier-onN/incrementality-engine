@@ -129,7 +129,7 @@ def test_a_useless_score_does_not_beat_a_planted_ranking():
 
 # ------------------------------------------------------------------- the split
 def test_split_is_deterministic_and_disjoint():
-    frame = synthetic_frame(n=3000, seed=6)
+    frame = uplift.experiment_frame(synthetic_frame(n=3000, seed=6), "conversion")
     train, holdout = uplift.split_train_holdout(frame, seed=11)
     train2, _holdout2 = uplift.split_train_holdout(frame, seed=11)
     assert train.equals(train2)
@@ -138,10 +138,10 @@ def test_split_is_deterministic_and_disjoint():
 
 
 def test_split_keeps_the_treatment_share():
-    frame = synthetic_frame(n=4000, seed=7)
+    frame = uplift.experiment_frame(synthetic_frame(n=4000, seed=7), "conversion")
     train, holdout = uplift.split_train_holdout(frame, seed=12)
-    share_train = train["segment"].eq("Mens E-Mail").mean()
-    share_holdout = holdout["segment"].eq("Mens E-Mail").mean()
+    share_train = train["t"].mean()
+    share_holdout = holdout["t"].mean()
     assert share_train == pytest.approx(share_holdout, abs=0.03)
 
 
