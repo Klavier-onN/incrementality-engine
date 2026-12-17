@@ -11,10 +11,10 @@ python scripts/package.py --no-data    # 不带 data/raw，收包的人自己 ma
 
 - `README.md`、`docs/`（含方法学与 5 张 ADR）
 - `src/` 全部分析代码、`sql/` 三层口径、`scripts/`（取数与打包）
-- `tests/` 五个测试文件
+- `tests/` 六个测试文件
 - `Makefile`、`Dockerfile`、`pyproject.toml`、`.github/workflows/ci.yml`
 - `reports/report.html` 与 `reports/results.json`（已生成的话）
-- `data/raw/hillstrom.csv.gz`（磁盘上有的话；`--no-data` 可排除）
+- `data/raw/hillstrom.csv`（磁盘上有的话；`--no-data` 可排除）
 - `MANIFEST.txt`：每个文件的字节数与 sha256，外加跑法
 
 ## 包里没有什么
@@ -33,13 +33,13 @@ make uplift        # 固定种子打印 Qini 指标表
 make dist          # 再打一个包
 ```
 
-若包里没有 `data/raw/hillstrom.csv.gz`：先 `make data`（多镜像取数并校验 64,000 行）。
+若包里没有 `data/raw/hillstrom.csv`：先 `make data`（多镜像取数并校验 64,000 行）。
 
 ## 校验
 
 ```bash
 unzip -p incrementality-engine-0.1.0.zip incrementality-engine-0.1.0/MANIFEST.txt | head
-sha256sum data/raw/hillstrom.csv.gz   # 对照 MANIFEST.txt 里的那一行
+sha256sum data/raw/hillstrom.csv   # 对照 MANIFEST.txt 里的那一行
 ```
 
 ## 在 GitHub 上拿到包

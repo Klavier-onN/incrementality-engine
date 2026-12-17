@@ -92,7 +92,7 @@ def manifest_text(name: str, files: list[Path]) -> str:
         "",
         "How to run:",
         "  pip install -e '.[dev]'",
-        "  make data      # only if data/raw/hillstrom.csv.gz is missing",
+        "  make data      # only if data/raw/hillstrom.csv is missing",
         "  make report    # reports/report.html",
         "  make test",
         "  make uplift    # fixed-seed uplift metrics",

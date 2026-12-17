@@ -27,16 +27,19 @@ def test_collect_excludes_caches_and_git():
 
 def test_collect_leaves_the_raw_data_out_when_asked():
     files = [p.as_posix() for p in package.collect(include_data=False)]
+    assert "data/raw/hillstrom.csv" not in files
     assert "data/raw/hillstrom.csv.gz" not in files
     assert "data/raw/.gitkeep" in files
 
 
 def test_collect_takes_the_raw_data_in_when_it_is_on_disk():
-    raw = package.ROOT / "data/raw/hillstrom.csv.gz"
-    if not raw.exists():
+    candidates = ("data/raw/hillstrom.csv", "data/raw/hillstrom.csv.gz")
+    present = [rel for rel in candidates if (package.ROOT / rel).exists()]
+    if not present:
         pytest.skip("raw data not on disk")
     files = [p.as_posix() for p in package.collect(include_data=True)]
-    assert "data/raw/hillstrom.csv.gz" in files
+    for rel in present:
+        assert rel in files
 
 
 def test_zip_holds_every_collected_file_and_a_manifest(tmp_path):

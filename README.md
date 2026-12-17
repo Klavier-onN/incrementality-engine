@@ -41,6 +41,8 @@
    还有格子因零事件收缩成零宽度区间。所以本项目规定：
    **任何细分结论必须标注区间方法**。
 
+![转化率效应与三种 95% 区间对比](docs/figures/intervals_conversion.svg)
+
 ---
 
 ## 快速开始
@@ -103,6 +105,8 @@ report                         reports/report.html
 | ¥0 | ≤0pp | 是，纯赚增量 |
 
 结论收束成一句可执行的话：**把 20 元的券换成 0.41 元成本的触达，同一个活动就划算了。**
+
+![实验最小可检测效应（MDE）与回本门槛对比](docs/figures/mde_vs_breakeven.svg)
 
 ---
 
@@ -172,15 +176,17 @@ uplift@f  = q(fN) / (fN) × 100                  每 100 名被发放者的增�
 排序有时低于随机、有时高于随机，不是策略，只能当反面基线。
 详见 [docs/adr/005-qini-not-auc.md](docs/adr/005-qini-not-auc.md)。
 
+![累计增量利润 vs 发放人数（留出集多策略对照）](docs/figures/uplift_profit.svg)
+
 ---
 
-## 三个必须主动讲的局限
+## 五个必须主动讲的局限
 
-1. **只测两周。** 无法区分"创造购买"与"提前购买"。长期 ROI 不可外推。
-2. **收入是极端长尾。** 标准差是均值的 12–27 倍，一个订单就能移动点估计。
-   所有收入类结论都给下界，不给点估计。
-3. **分段层面的显著性未进多重比较校正。** Holm 只涵盖 9 个预设检验；
-   7 段 × 3 臂 × 3 指标的探索性比较属"探索性发现"，不能直接引用。
+1. **只测两周。** 无法区分"创造购买"与"提前购买"，长期 ROI 不可外推。
+2. **收入是极端长尾。** 标准差是均值的 12–27 倍，一个大额订单就能移动点估计；所有收入类期望值决策都应看置信下界，不看点估计。
+3. **无 `exposure` 字段，只能做 ITT。** 分配不等于打开，依从者效应（LATE / CACE）不可识别。
+4. **分段层面的显著性未进多重比较校正。** Holm 只涵盖 9 个预设检验；7 段 × 3 臂 × 3 指标属"探索性发现"，不能直接引用显著性。
+5. **券的边际成本假设为常数。** 真实场景下面额与兑换率相关，多档位券需进背包/线性规划。
 
 完整版在 [docs/04-limitations.md](docs/04-limitations.md)。
 
@@ -204,24 +210,31 @@ uplift@f  = q(fN) / (fN) × 100                  每 100 名被发放者的增�
 │   ├── analysis.py          串起全部分析，产出图表
 │   ├── charts.py            纯 SVG 图表（无绘图库依赖）
 │   ├── report.py            一页 HTML 报告
-│   ├── warehouse.py         duckdb 建仓
+│   ├── export.py            机器可读全量数字导出（results.json）
+│   ├── warehouse.py         DuckDB 建仓
 │   └── main.py              端到端入口
 ├── app/streamlit_app.py     预算决策面板
+├── scripts/
+│   ├── fetch_data.py        多镜像取数并校验 64,000 行
+│   └── package.py           生成自包含 zip 与 SHA-256 MANIFEST
 ├── tests/
 │   ├── test_metrics.py      口径、区间方法、bootstrap、Holm、MDE
 │   ├── test_charts.py       SVG 结构（能解析、不重叠、正确处理缺失方法）
 │   ├── test_cuped.py        CUPED 不改变点估计、交叉拟合的乐观度
 │   ├── test_uplift.py       Qini 手算例子、已知真值下能找出增量
-│   └── test_analysis.py     端到端不变量（区间包含点估计、曲线单调等）
-├── scripts/fetch_data.py    多镜像取数并校验
+│   ├── test_analysis.py     端到端不变量（区间包含点估计、曲线单调等）
+│   └── test_package.py      打包排除规则、清单哈希与可复现性校验
 ├── docs/
 │   ├── 00-project-design.md 选题与规格
 │   ├── 01-metric-definitions.md  口径（先读这个）
 │   ├── 02-methodology.md    方法学全部推导
-│   ├── 04-limitations.md    局限
+│   ├── 04-limitations.md    局限与方法边界
 │   ├── 05-running.md        Docker 与无 make 环境
-│   └── adr/                 三条方法学决策卡
-└── reports/report.html      生成物
+│   ├── 06-packaging.md      打包与校验说明
+│   ├── adr/                 五条方法学决策卡（001–005）
+│   └── figures/             README 预览用纯 SVG 图表
+├── Makefile / Dockerfile    一键运行与无网络容器构建
+└── reports/                 生成物（report.html、results.json）
 ```
 
 ---
@@ -243,17 +256,6 @@ uplift@f  = q(fN) / (fN) × 100                  每 100 名被发放者的增�
 
 ---
 
-## 已知局限
-
-- 只测两周窗口，无法区分"创造购买"与"提前购买"。
-- 收入均值被极少数大额订单主导，标准差约为人均值的 12 倍；所有按收入做的期望值决策都应看下界。
-- 无 `exposure` 字段，只能做 ITT，依从者效应（LATE）不可识别。
-- 券的边际成本假设为常数；真实场景面额与兑换率相关。
-- 分段增量只用单一维度（历史消费段），是后续 uplift 模型要超越的基线，不是最终模型。
-
----
-
 ## 下一步
 
-见项目 roadmap。核心顺序：CUPED 降方差 → uplift 模型（DR-learner + 交叉拟合）→
-决策层与预算面板 → 仿真自证（覆盖率研究）→ Criteo 大规模扩展（稀有事件、ITT/LATE）。
+见 [docs/00-project-design.md](docs/00-project-design.md)。后续扩展方向：仿真自证（已知真值下的区间覆盖率与细分格经验贝叶斯收缩）→ Criteo 大规模扩展（1,398 万行稀有事件、85:15 不均衡处理组与 `exposure` 工具变量 ITT/LATE 识别）。
