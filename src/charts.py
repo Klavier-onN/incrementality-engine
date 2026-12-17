@@ -242,12 +242,16 @@ def interval_chart(
     x_label: str,
     ref_lines: list[dict] | None = None,
     width: int = 720,
+    methods: list[tuple[str, str, str]] | None = None,
 ) -> str:
     """Horizontal interval plot: one row per contrast, a line for each interval method.
 
     ``rows`` items carry: label, estimate, wald=(lo,hi), and optionally wilson/boot.
     A method the data does not have (Wilson on a mean difference) is simply not drawn
     and not listed in the legend.
+
+    ``methods`` overrides the default Wald/Wilson/Bootstrap triple, for charts that
+    compare something else (raw versus variance-reduced, say).
     """
     if not rows:
         return "<p>No data.</p>"
@@ -282,11 +286,12 @@ def interval_chart(
     ]
 
     # method legend, right-aligned on the title line so it never collides with the plot
-    methods = [
-        ("wald", PALETTE["control"], "Wald"),
-        ("wilson", PALETTE["mens"], "Wilson"),
-        ("boot", PALETTE["income"], "Bootstrap"),
-    ]
+    if methods is None:
+        methods = [
+            ("wald", PALETTE["control"], "Wald"),
+            ("wilson", PALETTE["mens"], "Wilson"),
+            ("boot", PALETTE["income"], "Bootstrap"),
+        ]
     active = [(k, c, nm) for k, c, nm in methods if any(r.get(k) for r in rows)]
     lx = right
     for _key, color, name in reversed(active):
@@ -324,8 +329,13 @@ def interval_chart(
                 f'<text x="{x + 4:.1f}" y="44" font-size="9" fill="{color}">{_esc(label)}</text>'
             )
 
-    # each method's interval, offset vertically so all three stay visible
-    offsets = [(-5, "wald", PALETTE["control"]), (0, "wilson", PALETTE["mens"]), (5, "boot", PALETTE["income"])]
+    # each method's interval, offset vertically so each stays visible
+    own_colors = [PALETTE["control"], PALETTE["mens"], PALETTE["income"]]
+    active_keys = [k for k, _c, _n in active]
+    offsets = [
+        (-5, k, color)
+        for k, color in zip(active_keys, own_colors)
+    ]
 
     for i, r in enumerate(rows):
         y = 50 + i * row_h

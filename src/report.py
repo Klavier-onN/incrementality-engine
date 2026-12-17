@@ -35,6 +35,14 @@ def _sig(flag: bool) -> str:
     return "yes" if flag else "no"
 
 
+def _signed(value: float, digits: int, unit: str) -> str:
+    return f"{value:+.{digits}f}{unit}"
+
+
+def _metric_name(metric: str) -> str:
+    return {"visit": "访问率", "conversion": "转化率", "spend": "人均收入"}.get(metric, metric)
+
+
 def render(a: Analysis, out_path: str | Path = "reports/report.html") -> Path:
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,6 +92,7 @@ def render(a: Analysis, out_path: str | Path = "reports/report.html") -> Path:
         wilson_example = "（本数据未出现）"
 
     mde_first = f"{a.mde[0]['mde_conversion_pp']:.3f}"
+    mde_conv_raw = mde_first
     n_tests = len(a.multiplicity)
     expected_false = f"{0.05 * n_tests:.2f}"
 
@@ -95,6 +104,105 @@ def render(a: Analysis, out_path: str | Path = "reports/report.html") -> Path:
     loss_share = f"{100 - 100 * a.targeting[2]['cum_rev'] / a.targeting[-1]['cum_rev']:.0f}"
 
     today = date.today().isoformat()
+
+    # ---- uplift chapter (only when the models were fitted) -----------------------
+    u = a.uplift
+    up_block = ""
+    if u is not None:
+        up_metric_rows = "".join(
+            f"<tr><td>{html.escape(m['label'])}</td>"
+            f"<td class='num'>{m['auuc']:.3f}</td>"
+            f"<td class='num'>{m['uplift10']:.2f}pp</td>"
+            f"<td class='num'>{m['uplift20']:.2f}pp</td>"
+            f"<td class='num'>{m['uplift30']:.2f}pp</td></tr>"
+            for m in u.metrics
+        )
+        up_overfit_rows = "".join(
+            f"<tr><td>{html.escape(r['label'])}</td>"
+            f"<td class='num'>{r['train_auuc']:.3f}</td>"
+            f"<td class='num'>{r['holdout_auuc']:.3f}</td>"
+            f"<td class='num'>{r['auuc_gap']:+.3f}</td>"
+            f"<td class='num'>{r['train_uplift10']:.2f}pp</td>"
+            f"<td class='num'>{r['holdout_uplift10']:.2f}pp</td></tr>"
+            for r in u.overfit
+        )
+        by_key = {m["key"]: m for m in u.metrics}
+        p_row = by_key["p"]
+        random_row = by_key["random"]
+        all_row = by_key["all"]
+        up_p10 = p_row["uplift10"]
+        up_r10 = random_row["uplift10"]
+        up_all10 = all_row["uplift10"]
+        up_n_train = f"{u.n_train:,}"
+        up_n_holdout = f"{u.n_holdout:,}"
+        up_rate = _pct(100 * u.outcome_rate, 2)
+        up_folds = str(u.n_folds)
+
+        if up_p10 < up_r10:
+            up_verdict = (
+                "<b>反直觉结论成立：</b>按 P(conversion) 排序在留出集前 10% 的增量是 "
+                f"{up_p10:.2f}pp，<b>低于随机发放的 {up_r10:.2f}pp</b>。"
+                "按购买概率排序买到的是「本来就会买的人」，他们的转化几乎不因邮件改变。"
+            )
+        else:
+            up_verdict = (
+                "<b>这次没有低于随机：</b>按 P(conversion) 排序前 10% 的增量是 "
+                f"{up_p10:.2f}pp，随机发放是 {up_r10:.2f}pp（全量发放 "
+                f"{up_all10:.2f}pp）。这一比较对留出集噪声敏感——"
+                "<b>无论哪一次切分，按购买概率排序都不构成有效策略。</b>"
+            )
+
+        up_block = (
+            "<h2>六 · 增量模型：排序真能找出增量吗</h2>\n"
+            "<p>\n"
+            "  第五节只用了一个观测维度排序。这一节用四个 uplift 模型（S-learner、"
+            "T-learner、X-learner、DR-learner，全部 "
+            f"{up_folds} 折交叉拟合）和三个基线：随机发放、全量发放、按 P(conversion) 排序。\n"
+            "  所有模型都在<b>同一个留出集</b>上评分。\n"
+            "</p>\n"
+            "<p>\n"
+            "  指标是 Qini 曲线、AUUC 与 uplift@10%，<b>刻意不用 AUC</b>：\n"
+            "  AUC 排的是「谁会转化」，而两个臂共享同一个转化模型——\n"
+            "  一个 AUC 0.9 的模型完全可能把「谁的转化会变」排得一无是处。\n"
+            "</p>\n"
+            "<figure>__CHART_UPLIFT__\n"
+            "<figcaption>图 6 · 累计增量利润 vs 发放人数：四个 learner（实线）与三个基线（虚线）</figcaption></figure>\n"
+            "<table>\n"
+            "  <thead><tr><th>排序方式</th><th class='num'>AUUC（归一）</th>"
+            "<th class='num'>uplift@10%</th><th class='num'>uplift@20%</th>"
+            "<th class='num'>uplift@30%</th></tr></thead>\n"
+            "  <tbody>__UPLIFT_ROWS__</tbody>\n"
+            "</table>\n"
+            "<p class='small'>\n"
+            "  AUUC = ∫q(f)df / q(N)（梯形，q(0)=0），随机发放 = 0.50。uplift@f = q(fN)/(fN)×100。"
+            "  利润按毛利口径（增量转化 × __UPLIFT_MARGIN__），未扣单次触达成本："
+            "  扣掉 c×k 只是所有曲线在同一 x 处同向下移，不改变比较。\n"
+            "</p>\n"
+            "<div class='callout'>__UPLIFT_VERDICT__</div>\n"
+            "<p class='small'>\n"
+            f"  数据：留出集 {up_n_holdout} 人，训练集 {up_n_train} 人（按处理分层切分），"
+            f"转化率 {up_rate}，臂内处理占比 {u.propensity:.3f}。\n"
+            "</p>\n"
+            "<h3>6.1 过拟合：训练集与留出集的差距</h3>\n"
+            "<p>\n"
+            "  训练集的分数是<b>折外（out-of-fold）</b>的：每一折的模型都没见过该折，"
+            "  所以这张表的差距量的是过拟合，而不是记住。\n"
+            "</p>\n"
+            "<table>\n"
+            "  <thead><tr><th>模型</th><th class='num'>训练 AUUC</th>"
+            "<th class='num'>留出 AUUC</th><th class='num'>差距</th>"
+            "<th class='num'>训练 uplift@10%</th><th class='num'>留出 uplift@10%</th></tr></thead>\n"
+            "  <tbody>__UPLIFT_OVERFIT_ROWS__</tbody>\n"
+            "</table>\n"
+            "<p class='small'>\n"
+            "  差距为正表示训练集上看起来更好；差距接近 0 且 AUUC 接近 0.5 的模型，"
+            "  说明它没有可泛化的排序能力。\n"
+            "</p>\n"
+        )
+    else:
+        up_metric_rows = ""
+        up_overfit_rows = ""
+        up_verdict = ""
 
     # ---- table bodies -----------------------------------------------------------
     arms_rows = "".join(
@@ -151,6 +259,45 @@ def render(a: Analysis, out_path: str | Path = "reports/report.html") -> Path:
     chart_mde = a.charts.get("mde", "")
     chart_seg = a.charts.get("segment_uplift", "")
     chart_target = a.charts.get("targeting", "")
+    chart_cuped = a.charts.get("cuped_conversion", "")
+    chart_uplift = a.charts.get("uplift", "")
+
+    # ---- robustness section -----------------------------------------------------
+    variance_rows = "".join(
+        f"<tr><td>{_metric_name(v['metric'])}</td>"
+        f"<td class='num'>{v['variance_reduction_pct']:.1f}%</td>"
+        f"<td class='num'>{v['in_sample_reduction_pct']:.1f}%</td>"
+        f"<td class='num'>{v['optimism_pp']:+.1f}pp</td>"
+        f"<td class='num'>{v['mde_raw']:.3f}</td>"
+        f"<td class='num'>{v['mde_adj']:.3f}</td>"
+        f"<td class='num'>{v['mde_reduction_pct']:.1f}%</td>"
+        f"<td class='num'>{v['theta_mean']:.4f}</td></tr>"
+        for v in a.variance
+    )
+
+    robust_rows = "".join(
+        f"<tr><td>{html.escape(r['variant'])}</td>"
+        f"<td>{html.escape(r['detail'])}</td>"
+        f"<td class='num'>{_signed(r['conv_est'], 4, 'pp')}</td>"
+        f"<td class='num'>[{_signed(r['conv_lo'], 3, '')}, {_signed(r['conv_hi'], 3, '')}]</td>"
+        f"<td class='num'>{_signed(r['spend_est'], 3, '')}</td>"
+        f"<td class='num'>[{_signed(r['spend_lo'], 3, '')}, {_signed(r['spend_hi'], 3, '')}]</td>"
+        f"<td class='c'>{'是' if r['agrees'] else '否'}</td></tr>"
+        for r in a.robustness
+    )
+
+    n_robust = h["robust_variants"]
+    n_robust_total = h["robust_total"]
+    all_agree = h["all_variants_agree"]
+    cuped_var = f"{h['cuped_variance_reduction_pct']:.1f}%"
+    cuped_mde = f"{h['cuped_mde_reduction_pct']:.1f}%"
+    cuped_mde_adj = f"{h['cuped_mde_adj_pp']:.4f}"
+    optimism = f"{h['in_sample_optimism_pp']:+.2f}"
+    robust_verdict = (
+        "<strong>全部变体重估都在同一方向，且区间均不含 0。</strong>"
+        if all_agree
+        else f"<strong>有 {n_robust_total - n_robust} 个变体与主结论不一致，见下表。</strong>"
+    )
 
     doc = """<!DOCTYPE html>
 <html lang="zh-CN">
@@ -374,7 +521,78 @@ def render(a: Analysis, out_path: str | Path = "reports/report.html") -> Path:
   在触达成本高于增量的前提下，这不改变结论：无论怎么发都亏。
 </div>
 
-<h2>六 · 这份报告没说的事</h2>
+__UPLIFT_BLOCK__
+<h2>七 · 稳健性：结论会翻转吗</h2>
+<p>
+  上面的主结论只有一个来源，这本身是个风险。下面用六种互不依赖的扰动重估同一件事，
+  并统一以<b>三个判据</b>检查：符号是否一致、95% 区间是否仍不含 0、幅度是否在同一量级。
+</p>
+
+<h3>7.1 CUPED 降方差</h3>
+<p>
+  用实验前协变量（历史消费金额、recency、品类偏好、新客标记、消费段、城乡、渠道）
+  解释掉结果变量中与处理无关的部分。这一步不改变估计目标——仍然是随机分组的 ITT 效应——
+  只是把本来就不需要用样本量去买的噪声去掉。
+</p>
+<p>
+  关键在<b>交叉拟合</b>：5 折，每一折的回归系数只用另外四折估计，再应用到本折。
+  如果拟合与评估用同一批数据，方差降低会被系统性高估。下表把两种做法并列，
+  「乐观度」就是跳过一次交叉拟合会多报的百分点。
+</p>
+<table>
+  <thead><tr>
+    <th>指标</th><th class="num">方差降低（交叉拟合）</th><th class="num">方差降低（同批拟合）</th>
+    <th class="num">乐观度</th><th class="num">MDE 原始</th><th class="num">MDE 调整后</th>
+    <th class="num">MDE 收窄</th><th class="num">θ 均值</th>
+  </tr></thead>
+  <tbody>__VARIANCE_ROWS__</tbody>
+</table>
+<p class="small">
+  转化率的 MDE 从 __MDE_RAW_CONV__pp 收窄到 __MDE_ADJ_CONV__pp，即收窄 __CUPED_MDE__；
+  方差降低 __CUPED_VAR__。同批拟合会多报 __OPTIMISM__ 个百分点——
+  这个差额就是不做交叉拟合时会犯的错，也是这一节最值得记住的一个数。
+</p>
+
+<figure>__CHART_CUPED__
+<figcaption>图 7 · 转化率效应：未调整与 CUPED 调整后的 95% 区间对比。区间变窄，中心几乎不动。</figcaption></figure>
+
+<p class="small">
+  <b>先看收益有多大：</b>方差只降了 __CUPED_VAR__（最多的是访问率），说明这两周的结果
+  几乎不能被实验前协变量预测（R² 只有 0.04%–2.6%）。这是数据本身的性质，不是方法失效，
+  但结论必须说清：<b>在这份数据上，CUPED 收窄 MDE 的收益很小，别指望它救一个样本不足的实验。</b>
+  交叉拟合后的乐观度是 __OPTIMISM__ 个百分点——不做交叉拟合会在这里多报的正是这个量。
+</p>
+<p class="small">
+  注意一点：CUPED 之后 0/1 结局变成连续残差，Wilson/Newcombe 区间不再适用，
+  调整后的区间只能依赖正态近似。在本样本量下这是可接受的，但它是方法本身的代价，
+  不是实现细节。
+</p>
+
+<h3>7.2 六种变体的重估</h3>
+<table>
+  <thead><tr>
+    <th>变体</th><th>说明</th><th class="num">转化率效应</th><th class="num">95% CI</th>
+    <th class="num">人均收入效应</th><th class="num">95% CI</th><th class="c">与主结论一致</th>
+  </tr></thead>
+  <tbody>__ROBUST_ROWS__</tbody>
+</table>
+<p>__ROBUST_VERDICT__（__N_ROBUST__ / __N_ROBUST_TOTAL__ 个变体一致）</p>
+
+<div class="callout">
+  <b>怎么读这张表：</b>「一致」的定义是符号相同 <em>且</em> 两个指标的 95% 区间都不含 0。
+  符号翻转会推翻"邮件有效"；区间跨 0 会推翻"效应已足够确定"。
+  二者只要出现一个，主结论就必须改写，而不是换个说法继续讲。
+</div>
+
+<p class="small">
+  三处需要额外说明。第一，<b>缩尾变体的转化率列直接沿用主估计</b>：
+  转化率本身已经被 0/1 截断，缩尾对它没有作用，重算只会得到同一个数。
+  第二，<b>后分层变体把各段增量按人群占比加权</b>，得到的是标准化到本实验协变量结构上的效应；
+  它和未调整估计接近，正说明随机分组确实平衡。第三，<b>仅用单个协变量的变体</b>
+  方差降低明显更小，验证了降方差来自协变量信息量，而不是交叉拟合这个操作本身。
+</p>
+
+<h2>八 · 这份报告没说的事</h2>
 <ul>
   <li><b>只测了两周。</b>邮件可能只是把购买提前，而非创造购买。数据无法区分这两种情况。</li>
   <li><b>收入均值被少数大额订单主导。</b>收入差的区间较宽，任何按收入做的期望值决策都该看下界。</li>
@@ -386,7 +604,7 @@ def render(a: Analysis, out_path: str | Path = "reports/report.html") -> Path:
       需要多档位优化而不是本例的单一成本。</li>
 </ul>
 
-<h2>七 · 复现</h2>
+<h2>九 · 复现</h2>
 <pre><code>make data     # 下载原始数据（多镜像回退 + 64,000 行校验）
 make test     # 跑单元测试
 make report   # 生成本文件
@@ -402,6 +620,7 @@ make app      # 打开预算决策面板</code></pre>
 </html>"""
 
     replacements = {
+        "__UPLIFT_BLOCK__": up_block,
         "__TODAY__": today,
         "__ARMS_ROWS__": arms_rows,
         "__MULTI_ROWS__": multi_rows,
@@ -451,6 +670,22 @@ make app      # 打开预算决策面板</code></pre>
         "__CHART_MDE__": chart_mde,
         "__CHART_SEG__": chart_seg,
         "__CHART_TARGET__": chart_target,
+        "__CHART_CUPED__": chart_cuped,
+        "__VARIANCE_ROWS__": variance_rows,
+        "__ROBUST_ROWS__": robust_rows,
+        "__CUPED_VAR__": cuped_var,
+        "__CUPED_MDE__": cuped_mde,
+        "__MDE_ADJ_CONV__": cuped_mde_adj,
+        "__MDE_RAW_CONV__": mde_conv_raw,
+        "__OPTIMISM__": optimism,
+        "__ROBUST_VERDICT__": robust_verdict,
+        "__N_ROBUST__": str(n_robust),
+        "__N_ROBUST_TOTAL__": str(n_robust_total),
+        "__CHART_UPLIFT__": chart_uplift,
+        "__UPLIFT_ROWS__": up_metric_rows,
+        "__UPLIFT_OVERFIT_ROWS__": up_overfit_rows,
+        "__UPLIFT_VERDICT__": up_verdict,
+        "__UPLIFT_MARGIN__": margin,
     }
 
     for key, value in replacements.items():

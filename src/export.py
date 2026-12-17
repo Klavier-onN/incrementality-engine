@@ -54,6 +54,22 @@ def to_jsonable(a) -> dict:
         "multiplicity": a.multiplicity,
         "mde": a.mde,
         "targeting": a.targeting,
+        "variance": a.variance,
+        "robustness": a.robustness,
+        "uplift": None
+        if a.uplift is None
+        else {
+            "outcome": a.uplift.outcome,
+            "n_train": a.uplift.n_train,
+            "n_holdout": a.uplift.n_holdout,
+            "n_treated_train": a.uplift.n_treated_train,
+            "n_treated_holdout": a.uplift.n_treated_holdout,
+            "propensity": a.uplift.propensity,
+            "outcome_rate": a.uplift.outcome_rate,
+            "n_folds": a.uplift.n_folds,
+            "metrics": a.uplift.metrics,
+            "overfit": a.uplift.overfit,
+        },
         "economics": {
             "contact_cost": a.economics.contact_cost,
             "margin_per_conversion": a.economics.margin_per_conversion,
@@ -86,7 +102,7 @@ def to_jsonable(a) -> dict:
 def main() -> int:
     df = ingest.load()
     econ = Economics()
-    analysis = run(df, economics=econ, n_boot=1000)
+    analysis = run(df, economics=econ, n_boot=1000, with_uplift=True)
 
     from .report import render
 

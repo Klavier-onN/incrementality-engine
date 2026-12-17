@@ -12,6 +12,13 @@ import numpy as np
 import pandas as pd
 
 from . import charts
+from .cuped import (
+    AdjustedEffect,
+    robustness_table,
+    variance_summary,
+    as_rows,
+    summary_line,
+)
 from .ingest import ARMS, CONTROL, HISTORY_SEGMENTS
 from .inference import Effect, compare, multiplicity_table, wilson_proportion as wilson_interval
 from .metrics import (
@@ -45,6 +52,9 @@ class Analysis:
     assessment: dict
     worst_cells: list[dict]
     zero_width_cells: int
+    variance: list[dict] = field(default_factory=list)
+    robustness: list[dict] = field(default_factory=list)
+    uplift: object | None = None
     charts: dict[str, str] = field(default_factory=dict)
     headline: dict = field(default_factory=dict)
 
@@ -202,7 +212,33 @@ def build_targeting(df: pd.DataFrame) -> tuple[list[dict], pd.DataFrame]:
     return curve, table
 
 
-def run(df: pd.DataFrame, economics: Economics | None = None, n_boot: int = 1000) -> Analysis:
+def _primary_effect(effects: list[Effect], metric: str) -> AdjustedEffect:
+    """The unadjusted Mens-vs-control effect, adapted for the robustness comparison."""
+    eff = next(
+        e
+        for e in effects
+        if e.arm == "Mens E-Mail" and e.reference == CONTROL and e.metric == metric
+    )
+    return AdjustedEffect(
+        metric=metric,
+        arm=eff.arm,
+        reference=eff.reference,
+        estimate=eff.estimate,
+        se=eff.se,
+        lo=eff.wald_lo,
+        hi=eff.wald_hi,
+        p_value=eff.p_value,
+        method="raw",
+    )
+
+
+def run(
+    df: pd.DataFrame,
+    economics: Economics | None = None,
+    n_boot: int = 1000,
+    n_folds: int = 5,
+    with_uplift: bool = False,
+) -> Analysis:
     economics = economics or Economics()
     arms = arm_table(df)
 
@@ -242,6 +278,18 @@ def run(df: pd.DataFrame, economics: Economics | None = None, n_boot: int = 1000
     # ---- Wald pathologies ----
     worst, zero_width = find_wald_failures(df)
 
+    # ---- CUPED: variance reduction, and robustness of the headline ----
+    variance_raw = variance_summary(df, n_folds=n_folds)
+
+    # The robustness table judges each variant against the unadjusted estimate, i.e. the
+    # number the report already published, so "does the conclusion hold" means "does it
+    # still match what we said before".
+    primary_conv = _primary_effect(effects, "conversion")
+    primary_spend = _primary_effect(effects, "spend")
+    robustness = robustness_table(
+        df, primary_conv, primary_spend, n_folds=n_folds
+    )
+
     # ---- the headline decision ----
     mens_conv = next(
         e for e in effects if e.arm == "Mens E-Mail" and e.reference == CONTROL and e.metric == "conversion"
@@ -275,6 +323,17 @@ def run(df: pd.DataFrame, economics: Economics | None = None, n_boot: int = 1000
         ),
     }
 
+    # The robustness result must be visible in the headline: if some variant disagrees,
+    # the report has to say so rather than present a tidy single number.
+    conv_var = summary_line(as_rows(variance_raw), "conversion")
+    headline["cuped_variance_reduction_pct"] = conv_var["variance_reduction_pct"]
+    headline["cuped_mde_reduction_pct"] = conv_var["mde_reduction_pct"]
+    headline["cuped_mde_adj_pp"] = conv_var["mde_adj"]
+    headline["in_sample_optimism_pp"] = conv_var["optimism_pp"]
+    headline["robust_variants"] = sum(1 for r in robustness if r.agrees_with_primary)
+    headline["robust_total"] = len(robustness)
+    headline["all_variants_agree"] = headline["robust_variants"] == headline["robust_total"]
+
     analysis = Analysis(
         arms=arms,
         srm=srm,
@@ -287,13 +346,40 @@ def run(df: pd.DataFrame, economics: Economics | None = None, n_boot: int = 1000
         assessment=assessment,
         worst_cells=worst,
         zero_width_cells=zero_width,
+        variance=as_rows(variance_raw),
+        robustness=[
+            {
+                "variant": r.variant,
+                "detail": r.detail,
+                "conv_est": r.conversion.estimate,
+                "conv_lo": r.conversion.lo,
+                "conv_hi": r.conversion.hi,
+                "spend_est": r.spend.estimate,
+                "spend_lo": r.spend.lo,
+                "spend_hi": r.spend.hi,
+                "agrees": r.agrees_with_primary,
+            }
+            for r in robustness
+        ],
         headline=headline,
     )
-    analysis.charts = _build_charts(analysis, df, target_table)
+    if with_uplift:
+        # Fitted on request only: the uplift learners are the slow part of the
+        # report and the tests that only check the interval maths do not need them.
+        from .uplift import fit_uplift
+
+        analysis.uplift = fit_uplift(df)
+
+    analysis.charts = _build_charts(analysis, df, target_table, robustness)
     return analysis
 
 
-def _build_charts(a: Analysis, df: pd.DataFrame, target_table: pd.DataFrame) -> dict[str, str]:
+def _build_charts(
+    a: Analysis,
+    df: pd.DataFrame,
+    target_table: pd.DataFrame,
+    robustness: list,
+) -> dict[str, str]:
     out: dict[str, str] = {}
 
     # 1. arm rates -- plot visit and conversion on separate panels because their scales
@@ -434,4 +520,45 @@ def _build_charts(a: Analysis, df: pd.DataFrame, target_table: pd.DataFrame) -> 
         x_label="Revenue per customer ($)",
         ref_lines=[{"y": 0.0, "label": "no effect", "color": charts.PALETTE["bad"]}],
     )
+
+    # 6. variance reduction: raw versus CUPED, for the metric that drives the decision
+    cuped_row = next(
+        (r for r in robustness if r.variant.startswith("CUPED") and "全协变量" in r.variant),
+        None,
+    )
+    if cuped_row is not None:
+        scale = 100.0
+        raw_conv = a.headline["conv_uplift_pp"]
+        rows = [
+            {
+                "label": "未调整",
+                "estimate": raw_conv,
+                "wald": [a.headline["conv_lo_pp"], a.headline["conv_hi_pp"]],
+                "wilson": None,
+                "boot": None,
+            },
+            {
+                "label": "CUPED 调整后",
+                "estimate": scale * cuped_row.conversion.estimate,
+                "wald": [scale * cuped_row.conversion.lo, scale * cuped_row.conversion.hi],
+                "wilson": None,
+                "boot": None,
+            },
+        ]
+        out["cuped_conversion"] = charts.interval_chart(
+            rows,
+            title="Conversion effect before and after CUPED, 95% CI",
+            x_label="Effect (pp)",
+            ref_lines=[{"y": 0.0, "label": "no effect", "color": charts.PALETTE["bad"]}],
+            methods=[
+                ("wald", charts.PALETTE["control"], "CUPED"),
+            ],
+            width=760,
+        )
+
+    if a.uplift is not None:
+        from .uplift import uplift_chart
+
+        out["uplift"] = uplift_chart(a.uplift, a.economics)
+
     return out

@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         raw,
         economics=Economics(margin_per_conversion=args.margin, contact_cost=args.coupon_cost),
         n_boot=args.boot,
+        with_uplift=True,
     )
 
     # Cross-check SQL against the pandas path; a silent divergence here would mean the

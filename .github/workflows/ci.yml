@@ -43,3 +43,12 @@ jobs:
           path: |
             reports/report.html
             reports/results.json
+
+      - name: Package the project
+        run: python scripts/package.py
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: incrementality-engine-zip
+          path: dist/*.zip
