@@ -19,8 +19,9 @@ from .cuped import (
     summary_line,
     variance_summary,
 )
+from .inference import Effect, compare, multiplicity_table
+from .inference import wilson_proportion as wilson_interval
 from .ingest import ARMS, CONTROL, HISTORY_SEGMENTS
-from .inference import Effect, compare, multiplicity_table, wilson_proportion as wilson_interval
 from .metrics import (
     arm_table,
     metric_unit,
