@@ -42,6 +42,7 @@ def synthetic_frame(n: int = 3000, seed: int = 0) -> pd.DataFrame:
 
     return pd.DataFrame(
         {
+            "row_id": np.arange(n),
             "segment": segment,
             "history": history,
             "recency": rng.integers(1, 13, n),
@@ -134,7 +135,9 @@ def test_split_is_deterministic_and_disjoint():
     train2, _holdout2 = uplift.split_train_holdout(frame, seed=11)
     assert train.equals(train2)
     assert len(train) + len(holdout) == len(frame)
-    assert len(set(train.index) & set(holdout.index)) == 0
+    # The frames are re-indexed after the split, so disjointness is checked on the
+    # row id each synthetic row carries, not on the index.
+    assert len(set(train["row_id"]) & set(holdout["row_id"])) == 0
 
 
 def test_split_keeps_the_treatment_share():
