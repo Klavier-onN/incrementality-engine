@@ -10,12 +10,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import streamlit as st
 
 from src import ingest
-from src.analysis import build_targeting, run
+from src.analysis import build_targeting
 from src.power import Economics
 
 DATA = Path("data/raw/hillstrom.csv")
@@ -52,7 +51,7 @@ def main() -> None:
         st.error("缺少数据文件。请先运行 `make data`。")
         return
 
-    df, curve, table, uplift_pp = load(str(DATA))
+    _df, curve, table, uplift_pp = load(str(DATA))
 
     with st.sidebar:
         st.header("成本结构")
@@ -111,7 +110,7 @@ def main() -> None:
     rows = []
     remaining = min(max_contacts, 64_000)
     for c in curve:
-        n = int(round(c["share_pct"] / 100 * 64_000))
+        n = round(c["share_pct"] / 100 * 64_000)
         take = min(n, remaining)
         if take <= 0:
             break

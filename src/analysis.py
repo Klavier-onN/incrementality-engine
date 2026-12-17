@@ -14,10 +14,10 @@ import pandas as pd
 from . import charts
 from .cuped import (
     AdjustedEffect,
-    robustness_table,
-    variance_summary,
     as_rows,
+    robustness_table,
     summary_line,
+    variance_summary,
 )
 from .ingest import ARMS, CONTROL, HISTORY_SEGMENTS
 from .inference import Effect, compare, multiplicity_table, wilson_proportion as wilson_interval
@@ -25,8 +25,8 @@ from .metrics import (
     arm_table,
     metric_unit,
     segment_table,
-    summarise_arm,
     srm_test,
+    summarise_arm,
 )
 from .power import Economics, assess, mde_means, mde_proportion
 
@@ -194,7 +194,7 @@ def build_targeting(df: pd.DataFrame) -> tuple[list[dict], pd.DataFrame]:
     cum_rev = 0
     cum_lo = 0
     for _, r in table.iterrows():
-        n = int(round(r["share"] * 64000))
+        n = round(r["share"] * 64000)
         cum_n += n
         cum_rev += r["uplift"] * n
         cum_lo += r["lo"] * n
@@ -464,7 +464,7 @@ def _build_charts(
         candidates = [
             e
             for e in a.effects
-            if e.metric == "conversion" and " vs ".join([e.arm, e.reference]) == contrast
+            if e.metric == "conversion" and f"{e.arm} vs {e.reference}" == contrast
         ]
         eff = candidates[0]
         obs_pts.append((i, 100 * abs(eff.estimate)))

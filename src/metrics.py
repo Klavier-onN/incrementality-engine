@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from .ingest import ARMS, CONTROL, OUTCOMES
+from .ingest import ARMS, OUTCOMES
 
 
 @dataclass(frozen=True)

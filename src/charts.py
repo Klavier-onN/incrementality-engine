@@ -278,11 +278,16 @@ def interval_chart(
         return left + (v - lo) / (hi - lo) * (right - left)
 
     parts: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="100%" '
-        f'role="img" aria-label="{_esc(title)}" style="max-width:{width}px;font-family:{FONT}">',
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+            f'width="100%" role="img" aria-label="{_esc(title)}" '
+            f'style="max-width:{width}px;font-family:{FONT}">'
+        ),
         f'<rect width="{width}" height="{height}" fill="#ffffff"/>',
-        f'<text x="{left}" y="20" font-size="13" font-weight="600" '
-        f'fill="{c_text}">{_esc(title)}</text>',
+        (
+            f'<text x="{left}" y="20" font-size="13" font-weight="600" '
+            f'fill="{c_text}">{_esc(title)}</text>'
+        ),
     ]
 
     # method legend, right-aligned on the title line so it never collides with the plot

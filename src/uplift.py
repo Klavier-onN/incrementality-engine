@@ -27,8 +27,8 @@ Definitions (also in docs/02-methodology.md):
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import numpy as np
 import pandas as pd
@@ -61,12 +61,12 @@ class QiniCurve:
 
     @property
     def n(self) -> int:
-        return int(len(self.q))
+        return len(self.q)
 
     def at(self, fraction: float) -> float:
         if not 0 < fraction <= 1:
             raise ValueError("fraction must be in (0, 1]")
-        idx = int(round(fraction * self.n)) - 1
+        idx = round(fraction * self.n) - 1
         idx = max(0, min(self.n - 1, idx))
         return float(self.q[idx])
 
@@ -145,7 +145,7 @@ def split_train_holdout(
     for value in (0, 1):
         idx = np.flatnonzero(frame["t"].to_numpy() == value)
         idx = rng.permutation(idx)
-        cut = int(round(len(idx) * (1.0 - holdout_share)))
+        cut = round(len(idx) * (1.0 - holdout_share))
         train_parts.append(idx[:cut])
         holdout_parts.append(idx[cut:])
 
@@ -477,8 +477,8 @@ def fit_uplift(
 
     return UpliftResult(
         outcome=outcome,
-        n_train=int(len(train)),
-        n_holdout=int(len(holdout)),
+        n_train=len(train),
+        n_holdout=len(holdout),
         n_treated_train=int(t_tr.sum()),
         n_treated_holdout=int(t_ho.sum()),
         outcome_rate=float(y_tr.mean()),

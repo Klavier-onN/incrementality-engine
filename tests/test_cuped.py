@@ -17,6 +17,7 @@ import pytest
 from src import ingest
 from src.cuped import (
     COVARIATE_SETS,
+    as_rows,
     build_design,
     cross_fitted_cuped,
     effect_from_values,
@@ -26,7 +27,6 @@ from src.cuped import (
     summary_line,
     variance_summary,
     winsorise,
-    as_rows,
 )
 from src.ingest import CONTROL
 

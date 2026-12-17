@@ -21,7 +21,7 @@ def holm_adjust(p_values: list[float], alpha: float = 0.05) -> list[dict]:
         return []
 
     order = sorted(range(m), key=lambda i: p_values[i])
-    out: list[dict] = [dict() for _ in range(m)]
+    out: list[dict] = [{} for _ in range(m)]
     still_rejecting = True
 
     for rank, idx in enumerate(order):
