@@ -22,7 +22,7 @@ jobs:
           pip install -e ".[dev]"
 
       - name: Lint
-        run: ruff check src tests app
+        run: ruff check src tests app --output-format=concise
 
       - name: Fetch data
         run: python scripts/fetch_data.py

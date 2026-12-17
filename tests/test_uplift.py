@@ -99,13 +99,13 @@ def test_qini_rejects_a_bad_fraction():
 
 
 def test_all_treat_curve_is_the_linear_no_ranking_baseline():
-    x, t, y = synthetic(n=4000, seed=1)
+    _x, t, y = synthetic(n=4000, seed=1)
     curve = uplift.all_treat_curve(y, t)
     assert curve.auuc == pytest.approx(0.5, abs=1e-9)
 
 
 def test_random_curve_is_about_the_linear_baseline():
-    x, t, y = synthetic(n=4000, seed=2)
+    _x, t, y = synthetic(n=4000, seed=2)
     curve = uplift.random_curve(y, t, n_draws=100, seed=5)
     assert curve.auuc == pytest.approx(0.5, abs=0.1)
 
@@ -131,7 +131,7 @@ def test_a_useless_score_does_not_beat_a_planted_ranking():
 def test_split_is_deterministic_and_disjoint():
     frame = synthetic_frame(n=3000, seed=6)
     train, holdout = uplift.split_train_holdout(frame, seed=11)
-    train2, holdout2 = uplift.split_train_holdout(frame, seed=11)
+    train2, _holdout2 = uplift.split_train_holdout(frame, seed=11)
     assert train.equals(train2)
     assert len(train) + len(holdout) == len(frame)
     assert len(set(train.index) & set(holdout.index)) == 0

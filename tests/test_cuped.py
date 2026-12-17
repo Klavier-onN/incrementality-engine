@@ -211,7 +211,7 @@ def test_summary_line_selects_the_requested_metric(df):
 
 
 def test_robustness_table_has_all_variants(df):
-    from src.analysis import _primary_effect, run
+    from src.analysis import run
 
     a = run(df, n_boot=50, n_folds=3)
     variants = [r["variant"] for r in a.robustness]
